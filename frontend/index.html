@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minecraft Forge AI</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" class="app" data-tab="chat">
+  <!-- LEFT: projects -->
+  <aside class="panel left" id="panel-projects">
+    <div class="brand"><span class="logo">⛏</span> Forge AI</div>
+    <button class="btn primary wide" id="btn-new-project">+ New project</button>
+    <div class="section-title">Projects</div>
+    <ul class="list" id="project-list"></ul>
+    <div class="spacer"></div>
+    <button class="btn ghost wide" id="btn-settings">⚙ Model settings</button>
+  </aside>
+
+  <!-- CENTRE: chat -->
+  <main class="panel center" id="panel-chat">
+    <header class="chat-head">
+      <div class="title" id="chat-project-name">No project selected</div>
+      <div class="row">
+        <select id="conv-select" aria-label="Chat"></select>
+        <button class="btn small" id="btn-new-chat" title="New chat">+ Chat</button>
+      </div>
+    </header>
+    <div class="messages" id="messages">
+      <div class="empty" id="chat-empty">Create or open a project to start building.</div>
+    </div>
+    <form class="composer" id="composer">
+      <textarea id="input" rows="2" placeholder="Describe what to build or fix…" disabled></textarea>
+      <div class="send-col">
+        <select id="think" aria-label="How long the model thinks" title="How long the model thinks before answering" hidden>
+          <option value="">Think auto</option>
+          <option value="off">Think off</option>
+          <option value="low">Think low</option>
+          <option value="medium">Think med</option>
+          <option value="high">Think high</option>
+        </select>
+        <button class="btn primary" id="btn-send" type="submit" disabled>Send</button>
+      </div>
+    </form>
+  </main>
+
+  <!-- RIGHT: project info + files -->
+  <aside class="panel right" id="panel-files">
+    <div class="section-title">Project</div>
+    <dl class="info" id="project-info"><dd class="muted">No project selected</dd></dl>
+    <div class="row gap">
+      <span class="status-dot" id="model-dot"></span><span class="muted small" id="model-status">Model: not checked</span>
+    </div>
+    <div class="section-title">Server</div>
+    <div class="server small" id="server-info"><span class="muted">Loading…</span></div>
+    <div class="row gap">
+      <button class="btn small" id="btn-log">Model log</button>
+      <button class="btn small" id="btn-restart-model" hidden>Restart model</button>
+    </div>
+    <div class="section-title row between">Files <button class="btn small" id="btn-new-file" disabled>+ File</button></div>
+    <ul class="tree" id="file-tree"></ul>
+    <div class="section-title">History</div>
+    <ul class="history" id="history"></ul>
+    <button class="btn danger small" id="btn-delete-project" disabled>Delete project</button>
+  </aside>
+
+  <!-- Mobile tab bar -->
+  <nav class="tabbar">
+    <button data-go="projects">Projects</button>
+    <button data-go="chat">Chat</button>
+    <button data-go="files">Files</button>
+  </nav>
+</div>
+
+<!-- Modals -->
+<div class="modal" id="modal-login" hidden>
+  <form class="card" id="login-form">
+    <h2>Sign in</h2>
+    <p class="muted">Enter the access token set in <code>FORGE_AUTH_TOKEN</code> on your server.</p>
+    <input id="login-token" type="password" autocomplete="current-password" placeholder="Access token" required>
+    <p class="error" id="login-error"></p>
+    <button class="btn primary wide" type="submit">Continue</button>
+  </form>
+</div>
+
+<div class="modal" id="modal-project" hidden>
+  <form class="card" id="project-form">
+    <h2>New project</h2>
+    <label>Name<input name="name" required maxlength="80" placeholder="JJK RPG"></label>
+    <label>Description<textarea name="description" rows="3" maxlength="2000" placeholder="What should it do?"></textarea></label>
+    <div class="row gap">
+      <label class="grow">Edition
+        <select name="edition"><option value="java">Java</option><option value="bedrock">Bedrock</option></select>
+      </label>
+      <label class="grow">Minecraft version<input name="mc_version" required placeholder="1.21.4" pattern="[0-9][0-9A-Za-z.\-]*"></label>
+    </div>
+    <label>Framework<select name="framework"></select></label>
+    <p class="error" id="project-error"></p>
+    <div class="row end gap"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" type="submit">Create</button></div>
+  </form>
+</div>
+
+<div class="modal" id="modal-editor" hidden>
+  <div class="card editor-card">
+    <div class="row between"><strong id="editor-path"></strong><span class="muted small" id="editor-state"></span></div>
+    <div id="editor-host"></div>
+    <div class="row between">
+      <button class="btn danger small" id="editor-delete">Delete file</button>
+      <div class="row gap"><button class="btn ghost" data-close>Close</button><button class="btn primary" id="editor-save">Save</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal-settings" hidden>
+  <div class="card">
+    <h2>Model settings</h2>
+    <p class="muted small">Any OpenAI-compatible server works: vLLM, llama.cpp, Ollama, or an optional hosted API. API keys are never stored here: enter the <em>name</em> of the environment variable that holds the key.</p>
+    <ul class="list" id="provider-list"></ul>
+    <form id="provider-form" class="stack">
+      <input type="hidden" name="id">
+      <label>Name<input name="name" required placeholder="Local vLLM"></label>
+      <label>Base URL<input name="base_url" required placeholder="http://localhost:8000/v1"></label>
+      <label>Model<input name="model" required placeholder="Qwen/Qwen3-Coder-Next"></label>
+      <label>API key env var (optional)<input name="api_key_env" placeholder="OPENROUTER_API_KEY"></label>
+      <label>Extra request fields (JSON, optional)<textarea name="params" rows="2" spellcheck="false" placeholder='{"temperature": 0.2, "max_tokens": 8192}'></textarea></label>
+      <p class="muted small" id="provider-managed-note" hidden>This is the model on your pod's GPU. Its model and settings come from <code>FORGE_PROFILE</code> in the pod; here you can only rename it or make it the default.</p>
+      <label class="row gap"><input type="checkbox" name="is_default"> Use as default</label>
+      <p class="error" id="provider-error"></p>
+      <div class="row end gap"><button type="button" class="btn ghost" id="provider-reset">Clear</button><button class="btn primary" type="submit">Save provider</button></div>
+    </form>
+    <div class="row end"><button class="btn ghost" data-close>Done</button></div>
+  </div>
+</div>
+
+<div class="modal" id="modal-log" hidden>
+  <div class="card log-card">
+    <div class="row between"><h2>Model log</h2><span class="muted small" id="log-state"></span></div>
+    <p class="muted small">Output of the model server (vLLM). On a fresh pod it downloads the model first, then loads it onto the GPU. It is ready when you see “Application startup complete”.</p>
+    <pre class="log" id="log-pre"></pre>
+    <div class="row between">
+      <label class="row gap small"><input type="checkbox" id="log-follow" checked> Refresh every 5 s</label>
+      <div class="row gap"><button class="btn ghost" id="log-refresh">Refresh</button><button class="btn primary" data-close>Close</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
