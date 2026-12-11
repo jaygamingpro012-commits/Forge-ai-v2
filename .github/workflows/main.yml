@@ -1,0 +1,45 @@
+name: Build Forge AI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack uploaded zip
+        run: |
+          # Phones often rename downloads, e.g. "forge-ai-source (2).zip", so accept any copy.
+          shopt -s nullglob
+          zips=(forge-ai-source*.zip)
+          if [ ${#zips[@]} -gt 0 ]; then
+            echo "Unpacking: ${zips[0]}"
+            unzip -o -q "${zips[0]}"
+            git rm -q "${zips[@]}"
+            git add -A
+            git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Unpack Forge AI source"
+            git push
+          fi
+          test -d backend || { echo "Upload forge-ai-source.zip first"; exit 1; }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - run: cd backend && python -m pytest -q tests
+      - name: Free disk space for the large GPU image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/forge-ai-h200:latest
